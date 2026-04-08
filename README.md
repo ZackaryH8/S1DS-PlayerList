@@ -7,7 +7,7 @@ A player list overlay for Schedule I clients connected to a dedicated server, bu
 ## Features
 
 - Hold the configured key (default **F8**) to show the player list; release to dismiss it
-- Displays player name, role badge (Operator / Admin / Player), and ping
+- Displays each player's Steam avatar, name, role badge (Operator / Admin / Player), and ping
 - Roles are colour-coded: cyan for Operator, gold for Admin, grey for Player
 - Ping is colour-coded: green < 70 ms, yellow 70–150 ms, red > 150 ms
 - Panel is anchored to the **top-right** corner of the screen
@@ -57,6 +57,8 @@ No extra configuration is needed.  The project automatically inherits game paths
 3. Ensure the S1DS mod (`DedicatedServerMod_Mono_Client.dll` / `DedicatedServerMod_Mono_Server.dll`) is present in the game's `Mods/` folder **or** in your deployment path — the build looks in the deployment path first, then falls back to `<GamePath>/Mods`.
 4. (Optional) Set `ClientDeploymentPath` / `ServerDeploymentPath` to auto-copy the built DLL after build.
 
+The client build now depends on an S1DS version that exposes `S1DS.Client.Avatars`.
+
 `local.build.props` is git-ignored and never committed.  See `local.build.props.example` for the full annotated template.
 
 #### Available properties
@@ -88,3 +90,4 @@ No extra configuration is needed.  The project automatically inherits game paths
 - Does not reference the root `DedicatedServerMod.csproj` — compiles against the pre-built DLLs in the game install.
 - If `local.build.props` is configured, the built DLL is copied into the matching game `Mods` folder after build.
 - The project file selects the client or server source file based on the build configuration, so each side gets a clean mod class without any `#if CLIENT` / `#if SERVER` guards.
+- Steam avatars are resolved client-side from the SteamID values included in the server snapshot payload.

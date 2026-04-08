@@ -31,6 +31,7 @@ namespace S1DSMod.PlayerList
     [Serializable]
     internal sealed class PlayerEntry
     {
+        [JsonProperty("steamId")] public string SteamId { get; set; } = string.Empty;
         [JsonProperty("name")] public string Name { get; set; } = string.Empty;
         [JsonProperty("role")] public string Role { get; set; } = "Player";
         [JsonProperty("ping")] public int PingMs { get; set; } = -1;
@@ -132,6 +133,7 @@ namespace S1DSMod.PlayerList
 
                 payload.Players.Add(new PlayerEntry
                 {
+                    SteamId = GetAvatarSteamId(info),
                     Name = info.DisplayName ?? "Unknown",
                     Role = GetRoleLabel(info),
                     PingMs = _pingByClientId.TryGetValue(info.ClientId, out int p) ? p : -1
@@ -146,6 +148,20 @@ namespace S1DSMod.PlayerList
             if (_playerManager.Permissions.IsOperator(info.SteamId)) return "Operator";
             if (_playerManager.Permissions.IsAdministrator(info.SteamId)) return "Admin";
             return "Player";
+        }
+
+        private static string GetAvatarSteamId(ConnectedPlayerInfo info)
+        {
+            if (info == null)
+                return string.Empty;
+
+            string steamId = !string.IsNullOrWhiteSpace(info.AuthenticatedSteamId)
+                ? info.AuthenticatedSteamId
+                : info.SteamId;
+
+            return ulong.TryParse(steamId, out ulong parsedSteamId) && parsedSteamId > 0 && steamId.Length >= 8
+                ? steamId
+                : string.Empty;
         }
     }
 }

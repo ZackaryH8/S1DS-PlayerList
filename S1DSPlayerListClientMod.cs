@@ -22,6 +22,7 @@ namespace S1DSMod.PlayerList
     [Serializable]
     internal sealed class PlayerEntry
     {
+        [JsonProperty("steamId")] public string SteamId { get; set; } = string.Empty;
         [JsonProperty("name")] public string Name { get; set; } = string.Empty;
         [JsonProperty("role")] public string Role { get; set; } = "Player";
         [JsonProperty("ping")] public int PingMs { get; set; } = -1;
@@ -72,6 +73,7 @@ namespace S1DSMod.PlayerList
         private const float LIST_REFRESH_INTERVAL = 2f;  // seconds between on-demand refreshes while panel is open
 
         // Column widths (pixels at reference 1920×1080)
+        private const float COL_AVATAR = 22f;
         private const float COL_NAME = 185f;
         private const float COL_ROLE = 80f;
         private const float COL_PING = 56f;
@@ -85,6 +87,7 @@ namespace S1DSMod.PlayerList
         private static readonly Color C_SEP = new Color(0.28f, 0.28f, 0.32f, 1.00f);
         private static readonly Color C_ROW_EVEN = new Color(0.10f, 0.11f, 0.14f, 0.82f);
         private static readonly Color C_ROW_ODD = new Color(0.13f, 0.14f, 0.18f, 0.82f);
+        private static readonly Color C_AVATAR_BG = new Color(0.18f, 0.20f, 0.25f, 1.00f);
 
         // Role tints — applied to both the player name and the role badge
         private static readonly Color C_OP = new Color(0.30f, 0.85f, 1.00f, 1.00f);  // cyan
@@ -109,6 +112,7 @@ namespace S1DSMod.PlayerList
         private float _pingTimer;
         private float _refreshTimer;
         private List<PlayerEntry> _players = new List<PlayerEntry>();
+        private readonly HashSet<string> _pendingAvatarRequests = new HashSet<string>(StringComparer.Ordinal);
 
         // ── UI objects ───────────────────────────────────────────────────────
 
@@ -123,6 +127,7 @@ namespace S1DSMod.PlayerList
         private struct RowData
         {
             public GameObject Root;
+            public RawImage AvatarImage;
             public Text NameText;
             public Text RoleText;
             public Text PingText;
@@ -143,6 +148,7 @@ namespace S1DSMod.PlayerList
         public override void OnClientShutdown()
         {
             CustomMessaging.ClientMessageReceived -= OnClientMessage;
+            _pendingAvatarRequests.Clear();
         }
 
         public override void OnClientPlayerReady()
@@ -156,6 +162,7 @@ namespace S1DSMod.PlayerList
         {
             _ready = false;
             _players.Clear();
+            _pendingAvatarRequests.Clear();
             ShowPanel(false);
         }
 
@@ -274,7 +281,7 @@ namespace S1DSMod.PlayerList
         {
             _font = AcquireFont();
 
-            float panelWidth = COL_NAME + COL_ROLE + COL_PING + 26f;
+            float panelWidth = COL_AVATAR + COL_NAME + COL_ROLE + COL_PING + 26f;
 
             // ── Canvas ───────────────────────────────────────────────────────
             _canvas = new GameObject("PLMod_Canvas");
@@ -358,6 +365,7 @@ namespace S1DSMod.PlayerList
             hlg.childForceExpandHeight = true;
             hlg.childForceExpandWidth = false;
 
+            AddHeaderCell(go.transform, string.Empty, COL_AVATAR, TextAnchor.MiddleCenter);
             AddHeaderCell(go.transform, "NAME", COL_NAME, TextAnchor.MiddleLeft);
             AddHeaderCell(go.transform, "ROLE", COL_ROLE, TextAnchor.MiddleCenter);
             AddHeaderCell(go.transform, "PING", COL_PING, TextAnchor.MiddleRight);
@@ -389,11 +397,32 @@ namespace S1DSMod.PlayerList
             hlg.childForceExpandHeight = true;
             hlg.childForceExpandWidth = false;
 
+            RawImage avatarImage = AddAvatarCell(rowGo.transform);
             Text nameT = AddCell(rowGo.transform, "Name", COL_NAME, 11, TextAnchor.MiddleLeft);
             Text roleT = AddCell(rowGo.transform, "Role", COL_ROLE, 10, TextAnchor.MiddleCenter, FontStyle.Bold);
             Text pingT = AddCell(rowGo.transform, "Ping", COL_PING, 11, TextAnchor.MiddleRight);
 
-            return new RowData { Root = rowGo, NameText = nameT, RoleText = roleT, PingText = pingT };
+            return new RowData { Root = rowGo, AvatarImage = avatarImage, NameText = nameT, RoleText = roleT, PingText = pingT };
+        }
+
+        private RawImage AddAvatarCell(Transform parent)
+        {
+            var holder = MakeGO("Avatar", parent);
+            holder.GetComponent<RectTransform>().sizeDelta = new Vector2(COL_AVATAR, 0f);
+            holder.AddComponent<Image>().color = C_AVATAR_BG;
+
+            var imageGo = MakeGO("AvatarImage", holder.transform);
+            var imageRt = imageGo.GetComponent<RectTransform>();
+            imageRt.anchorMin = new Vector2(0.5f, 0.5f);
+            imageRt.anchorMax = new Vector2(0.5f, 0.5f);
+            imageRt.pivot = new Vector2(0.5f, 0.5f);
+            imageRt.sizeDelta = new Vector2(16f, 16f);
+            imageRt.anchoredPosition = Vector2.zero;
+
+            var avatarImage = imageGo.AddComponent<RawImage>();
+            avatarImage.color = Color.white;
+            avatarImage.texture = Texture2D.grayTexture;
+            return avatarImage;
         }
 
         private Text AddCell(Transform parent, string name, float width, int fontSize,
@@ -436,6 +465,7 @@ namespace S1DSMod.PlayerList
                 var e = sorted[i];
                 Color roleColor = RoleColor(e.Role);
 
+                BindAvatar(_rows[i], e);
                 _rows[i].NameText.text = e.Name;
                 _rows[i].NameText.color = roleColor;   // name colour reflects rank
                 _rows[i].RoleText.text = e.Role;
@@ -453,6 +483,46 @@ namespace S1DSMod.PlayerList
                                             : e.PingMs < 150 ? C_PING_OK
                                             : C_PING_BAD;
                 }
+            }
+        }
+
+        private void BindAvatar(RowData row, PlayerEntry entry)
+        {
+            if (row.AvatarImage == null)
+                return;
+
+            row.AvatarImage.texture = Texture2D.grayTexture;
+
+            if (entry == null || string.IsNullOrWhiteSpace(entry.SteamId))
+                return;
+
+            try
+            {
+                Texture2D avatarTexture = S1DS.Client.Avatars.GetSteamAvatar(entry.SteamId);
+                if (avatarTexture != null)
+                {
+                    row.AvatarImage.texture = avatarTexture;
+                    return;
+                }
+
+                if (!_pendingAvatarRequests.Add(entry.SteamId))
+                    return;
+
+                string requestedSteamId = entry.SteamId;
+                S1DS.Client.Avatars.RequestSteamAvatar(requestedSteamId, texture =>
+                {
+                    _pendingAvatarRequests.Remove(requestedSteamId);
+
+                    if (texture == null || !_visible)
+                        return;
+
+                    RefreshRows();
+                });
+            }
+            catch (Exception ex)
+            {
+                _pendingAvatarRequests.Remove(entry.SteamId);
+                LoggerInstance.Warning($"S1DS-PlayerList: avatar lookup failed for {entry.SteamId}: {ex.Message}");
             }
         }
 

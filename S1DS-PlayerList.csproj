@@ -66,6 +66,9 @@
     <Reference Include="MelonLoader">
       <HintPath>$(MelonLoaderPath)/MelonLoader.dll</HintPath>
     </Reference>
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(ManagedPath)/Assembly-CSharp.dll</HintPath>
+    </Reference>
     <Reference Include="DedicatedServerMod_Mono_Client">
       <HintPath>$(S1DSModSearchPath)/DedicatedServerMod_Mono_Client.dll</HintPath>
     </Reference>

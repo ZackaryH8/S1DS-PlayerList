@@ -671,35 +671,19 @@ namespace S1DSMod.PlayerList
             return fallback;
         }
 
-        private static int RolePriority(string role)
+        private static int RolePriority(string role) => role switch
         {
-            if (role == "Operator")
-            {
-                return 0;
-            }
+            "Operator" => 0,
+            "Admin" => 1,
+            _ => 2
+        };
 
-            if (role == "Admin")
-            {
-                return 1;
-            }
-
-            return 2;
-        }
-
-        private static Color RoleColor(string role)
+        private static Color RoleColor(string role) => role switch
         {
-            if (role == "Operator")
-            {
-                return C_OP;
-            }
-
-            if (role == "Admin")
-            {
-                return C_ADMIN;
-            }
-
-            return C_PLAYER;
-        }
+            "Operator" => C_OP,
+            "Admin" => C_ADMIN,
+            _ => C_PLAYER
+        };
 
         private static Font AcquireFont()
         {

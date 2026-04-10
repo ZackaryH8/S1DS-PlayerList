@@ -112,10 +112,16 @@ namespace S1DSMod.PlayerList
                     continue;
                 }
 
+                string metadataSteamId = GetMetadataSteamId(info);
+                if (string.IsNullOrEmpty(metadataSteamId))
+                {
+                    continue;
+                }
+
                 payload.Players.Add(new PlayerEntry
                 {
-                    SteamId = GetMetadataSteamId(info),
-                    Role = GetRoleLabel(info),
+                    SteamId = metadataSteamId,
+                    Role = GetRoleLabel(metadataSteamId),
                     PingMs = _pingByClientId.TryGetValue(info.ClientId, out int pingMs) ? pingMs : -1
                 });
             }
@@ -123,14 +129,15 @@ namespace S1DSMod.PlayerList
             return payload;
         }
 
-        private string GetRoleLabel(ConnectedPlayerInfo info)
+        private static string GetRoleLabel(string steamId)
         {
-            if (_playerManager.Permissions.IsOperator(info.SteamId))
+            IReadOnlyList<string> effectiveGroups = S1DS.Server.Permissions?.GetEffectiveGroups(steamId);
+            if (HasGroup(effectiveGroups, "operator"))
             {
                 return "Operator";
             }
 
-            if (_playerManager.Permissions.IsAdministrator(info.SteamId))
+            if (HasGroup(effectiveGroups, "administrator"))
             {
                 return "Admin";
             }
@@ -149,9 +156,27 @@ namespace S1DSMod.PlayerList
                 ? info.AuthenticatedSteamId
                 : info.SteamId;
 
-            return ulong.TryParse(steamId, out ulong parsedSteamId) && parsedSteamId > 0 && steamId.Length >= 8
+            return steamId.Length == 17 && ulong.TryParse(steamId, out ulong parsedSteamId) && parsedSteamId > 0
                 ? steamId
                 : string.Empty;
+        }
+
+        private static bool HasGroup(IReadOnlyList<string> groups, string expectedGroup)
+        {
+            if (groups == null || string.IsNullOrEmpty(expectedGroup))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < groups.Count; i++)
+            {
+                if (string.Equals(groups[i], expectedGroup, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }
